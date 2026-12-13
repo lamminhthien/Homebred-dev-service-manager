@@ -28,32 +28,34 @@ struct ContentView: View {
         NavigationSplitView {
             sidebar
         } detail: {
-            VStack(spacing: 0) {
-                if let errorMessage = model.errorMessage, !errorMessage.isEmpty {
-                    ErrorBanner(message: errorMessage) {
-                        model.errorMessage = nil
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 18)
-                }
-
-                if model.brewPath == nil {
-                    homebrewMissingBanner
+            ScrollView {
+                VStack(spacing: 0) {
+                    if let errorMessage = model.errorMessage, !errorMessage.isEmpty {
+                        ErrorBanner(message: errorMessage) {
+                            model.errorMessage = nil
+                        }
                         .padding(.horizontal, 24)
                         .padding(.top, 18)
-                }
-
-                Group {
-                    switch selection {
-                    case .services:
-                        servicesPage
-                    case .catalog:
-                        catalogPage
-                    case .activity:
-                        activityPage
                     }
+
+                    if model.brewPath == nil {
+                        homebrewMissingBanner
+                            .padding(.horizontal, 24)
+                            .padding(.top, 18)
+                    }
+
+                    Group {
+                        switch selection {
+                        case .services:
+                            servicesPage
+                        case .catalog:
+                            catalogPage
+                        case .activity:
+                            activityPage
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .background(Color(nsColor: .windowBackgroundColor))
         }
@@ -269,29 +271,27 @@ struct ContentView: View {
                         : "Refresh to check again after installing a formula that provides a service."
                 )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(model.services) { service in
-                            ServiceCard(
-                                service: service,
-                                isBusy: model.isBusy,
-                                onAction: { action in
-                                    if action == .stop {
-                                        model.perform(action, on: service)
-                                    } else {
-                                        confirmation = .service(service, action)
-                                    }
-                                },
-                                onInspect: {
-                                    model.detail = nil
-                                    model.inspect(service)
-                                    showingServiceDetail = true
+                LazyVStack(spacing: 12) {
+                    ForEach(model.services) { service in
+                        ServiceCard(
+                            service: service,
+                            isBusy: model.isBusy,
+                            onAction: { action in
+                                if action == .stop {
+                                    model.perform(action, on: service)
+                                } else {
+                                    confirmation = .service(service, action)
                                 }
-                            )
-                        }
+                            },
+                            onInspect: {
+                                model.detail = nil
+                                model.inspect(service)
+                                showingServiceDetail = true
+                            }
+                        )
                     }
-                    .padding(.bottom, 10)
                 }
+                .padding(.bottom, 10)
             }
         }
         .padding(24)
@@ -358,61 +358,59 @@ struct ContentView: View {
                     || item.formula.localizedCaseInsensitiveContains(catalogSearch)
             }
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if !model.formulaSearchResults.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Homebrew formula results\(searchedFormulaQuery.map { " for “\($0)”" } ?? "")")
-                                .font(.headline)
-                            Text("A formula is not necessarily a service. Check what it installs and whether it runs a background service before installing.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            ForEach(model.formulaSearchResults) { item in
-                                CatalogCard(
-                                    item: item,
-                                    isBusy: model.isBusy || model.brewPath == nil,
-                                    showsServiceWarning: true,
-                                    isCerbos: item.isCerbos
-                                ) {
-                                    installCatalogItem(item)
-                                }
+            LazyVStack(alignment: .leading, spacing: 18) {
+                if !model.formulaSearchResults.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Homebrew formula results\(searchedFormulaQuery.map { " for “\($0)”" } ?? "")")
+                            .font(.headline)
+                        Text("A formula is not necessarily a service. Check what it installs and whether it runs a background service before installing.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(model.formulaSearchResults) { item in
+                            CatalogCard(
+                                item: item,
+                                isBusy: model.isBusy || model.brewPath == nil,
+                                showsServiceWarning: true,
+                                isCerbos: item.isCerbos
+                            ) {
+                                installCatalogItem(item)
                             }
                         }
-                    } else if let searchedFormulaQuery, !model.isBusy {
-                        EmptyState(
-                            symbol: "magnifyingglass",
-                            title: "No formula results found",
-                            message: "Homebrew returned no formulae for “\(searchedFormulaQuery)”. Try a broader search."
-                        )
                     }
+                } else if let searchedFormulaQuery, !model.isBusy {
+                    EmptyState(
+                        symbol: "magnifyingglass",
+                        title: "No formula results found",
+                        message: "Homebrew returned no formulae for “\(searchedFormulaQuery)”. Try a broader search."
+                    )
+                }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Suggested packages")
-                            .font(.headline)
-                        if matchingItems.isEmpty {
-                            EmptyState(
-                                symbol: "shippingbox",
-                                title: catalogSearch.isEmpty ? "No suggestions available" : "No matching suggestions",
-                                message: catalogSearch.isEmpty
-                                    ? "Refresh to load the available service catalog."
-                                    : "Search Homebrew to find other formulae."
-                            )
-                        } else {
-                            ForEach(matchingItems) { item in
-                                CatalogCard(
-                                    item: item,
-                                    isBusy: model.isBusy || model.brewPath == nil,
-                                    showsServiceWarning: false,
-                                    isCerbos: item.isCerbos
-                                ) {
-                                    installCatalogItem(item)
-                                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Suggested packages")
+                        .font(.headline)
+                    if matchingItems.isEmpty {
+                        EmptyState(
+                            symbol: "shippingbox",
+                            title: catalogSearch.isEmpty ? "No suggestions available" : "No matching suggestions",
+                            message: catalogSearch.isEmpty
+                                ? "Refresh to load the available service catalog."
+                                : "Search Homebrew to find other formulae."
+                        )
+                    } else {
+                        ForEach(matchingItems) { item in
+                            CatalogCard(
+                                item: item,
+                                isBusy: model.isBusy || model.brewPath == nil,
+                                showsServiceWarning: false,
+                                isCerbos: item.isCerbos
+                            ) {
+                                installCatalogItem(item)
                             }
                         }
                     }
                 }
-                .padding(.bottom, 10)
             }
+            .padding(.bottom, 10)
         }
         .padding(24)
     }

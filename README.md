@@ -12,12 +12,31 @@ There are no third-party package dependencies.
 swift run HomebrewServiceManager
 ```
 
-To build an unsigned app bundle in `dist/`:
+To build a universal app and DMG for Apple Silicon and Intel Macs:
 
 ```sh
 sh scripts/build-app.sh
-open "dist/Homebrew Service Manager.app"
 ```
+
+The script prints the paths to the app and DMG in a new directory under
+`dist/`. Open the DMG and drag the app to Applications. The build requires
+macOS 13 or later. Compatibility on every Mac cannot be guaranteed.
+
+By default the app is not signed with a Developer ID or notarized. Gatekeeper
+may block it on another Mac. For distribution, use an Apple Developer ID
+Application certificate and a preconfigured `notarytool` Keychain profile:
+
+```sh
+xcrun notarytool store-credentials PROFILE
+sh scripts/build-app.sh \
+  --sign "Developer ID Application: NAME (TEAMID)" \
+  --notarize-profile PROFILE
+```
+
+The script submits the DMG to Apple and staples its ticket only when the
+profile is explicitly supplied. Code signing and notarization require valid
+Apple credentials and network access. The script retains its build
+intermediates in the generated directory.
 
 If Swift reports that the SwiftUI macro plugin is missing while the standalone
 Command Line Tools are selected, use Xcode's toolchain instead:

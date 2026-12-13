@@ -25,7 +25,7 @@ struct ServiceDetail {
 }
 
 enum ServiceAction: String, CaseIterable {
-    case run, start, stop, restart
+    case run, start, stop, restart, uninstall
 }
 
 @MainActor
@@ -84,12 +84,12 @@ final class BrewManager: ObservableObject {
         guard begin() else { return }
         Task {
             let result = await Task.detached {
-                BrewBackend.run(path, ["services", action.rawValue, service.name])
+                BrewBackend.run(path, BrewBackend.arguments(for: action, serviceName: service.name))
             }.value
             let snapshot = await Task.detached { BrewBackend.refresh() }.value
             apply(snapshot)
             if result.succeeded {
-                output = "Homebrew completed \(action.rawValue) for \(service.name). Service readiness is not checked. " + snapshot.message
+                output = "Homebrew completed \(action.rawValue.capitalized) for \(service.name). " + snapshot.message
             } else {
                 errorMessage = result.failureMessage(action: "Homebrew could not \(action.rawValue) \(service.name)")
                 output = errorMessage ?? ""
@@ -354,6 +354,15 @@ enum BrewBackend {
             return part.unicodeScalars.allSatisfy {
                 CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@._+-").contains($0)
             }
+        }
+    }
+
+    static func arguments(for action: ServiceAction, serviceName: String) -> [String] {
+        switch action {
+        case .uninstall:
+            ["uninstall", "--formula", serviceName]
+        case .run, .start, .stop, .restart:
+            ["services", action.rawValue, serviceName]
         }
     }
 

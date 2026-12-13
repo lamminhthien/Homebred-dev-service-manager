@@ -9,7 +9,9 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Homebrew Service Manager</string>
+    <string>Homebrew Dev Service Manager</string>
+    <key>CFBundleDisplayName</key>
+    <string>Homebrew Dev Service Manager</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

@@ -71,7 +71,7 @@ struct ContentView: View {
         ) {
             switch confirmation {
             case let .service(service, action):
-                Button("\(action.title) \(service.name)") {
+                Button("\(action.title) \(service.name)", role: action == .uninstall ? .destructive : nil) {
                     model.perform(action, on: service)
                     confirmation = nil
                 }
@@ -98,6 +98,8 @@ struct ContentView: View {
             }
         } message: {
             switch confirmation {
+            case let .service(service, .uninstall):
+                Text("Uninstall the Homebrew formula \(service.name)? This removes the installed formula. Its data and configuration may remain on disk.")
             case .service:
                 Text("Some services listen on all network interfaces. Cerbos defaults to HTTP :3592 and gRPC :3593 bound to all interfaces. Verify the service’s configuration and network exposure before continuing.")
             case .installCerbos:
@@ -127,7 +129,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Homebrew")
                         .font(.headline)
-                    Text("Service Manager")
+                    Text("Dev Service Manager")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -781,6 +783,7 @@ private extension ServiceAction {
         case .start: "Start"
         case .stop: "Stop"
         case .restart: "Restart"
+        case .uninstall: "Uninstall"
         }
     }
 
@@ -790,6 +793,7 @@ private extension ServiceAction {
         case .start: "bolt.fill"
         case .stop: "stop.fill"
         case .restart: "arrow.clockwise"
+        case .uninstall: "trash"
         }
     }
 
@@ -799,6 +803,7 @@ private extension ServiceAction {
         case .start: "Start this service"
         case .stop: "Stop this service"
         case .restart: "Restart this service; this may enable automatic startup"
+        case .uninstall: "Uninstall this Homebrew formula"
         }
     }
 }

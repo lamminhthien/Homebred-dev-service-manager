@@ -89,7 +89,7 @@ for arch in arm64 x86_64; do
     if [ "$arch" = arm64 ]; then arm_bin="$bin_dir/HomebrewServiceManager"; else intel_bin="$bin_dir/HomebrewServiceManager"; fi
 done
 
-app="$run/Homebrew Service Manager.app"
+app="$run/Homebrew Dev Service Manager.app"
 executable="$app/Contents/MacOS/HomebrewServiceManager"
 mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
@@ -106,10 +106,10 @@ else
 fi
 codesign --verify --strict --verbose=2 "$app"
 
-ditto "$app" "$run/staging/Homebrew Service Manager.app"
+ditto "$app" "$run/staging/Homebrew Dev Service Manager.app"
 ln -s /Applications "$run/staging/Applications"
-dmg="$run/Homebrew Service Manager.dmg"
-hdiutil create -volname "Homebrew Service Manager" -srcfolder "$run/staging" -format UDZO "$dmg"
+dmg="$run/Homebrew Dev Service Manager.dmg"
+hdiutil create -volname "Homebrew Dev Service Manager" -srcfolder "$run/staging" -format UDZO "$dmg"
 if [ -n "$identity" ]; then
     codesign --sign "$identity" --timestamp "$dmg"
     codesign --verify --verbose=2 "$dmg"

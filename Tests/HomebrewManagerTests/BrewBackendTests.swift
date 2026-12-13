@@ -70,4 +70,11 @@ final class BrewBackendTests: XCTestCase {
         XCTAssertNil(BrewBackend.jsonRows("not json"))
         XCTAssertNil(BrewBackend.jsonRows(#""not an object""#))
     }
+
+    func testUninstallUsesFormulaCommandRatherThanServicesSubcommand() {
+        XCTAssertEqual(
+            BrewBackend.arguments(for: .uninstall, serviceName: "homebrew/core/postgresql@17"),
+            ["uninstall", "--formula", "homebrew/core/postgresql@17"]
+        )
+    }
 }

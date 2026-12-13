@@ -1,4 +1,4 @@
-# Homebrew Service Manager
+# Homebrew Dev Service Manager
 
 A macOS app for finding Homebrew formulae and managing services for the current
 user. It does not manage system-wide, root-owned services.
@@ -53,8 +53,10 @@ sh scripts/build-app.sh
   macOS may ask for permission to control Terminal. Complete the installer
   prompts there, then refresh in the app.
 - **Run** starts without registering at login; **Start** and **Restart**
-  register at login; **Stop** stops and unregisters. A running process is not
-  necessarily ready to accept connections.
+  register at login; **Stop** stops and unregisters. **Uninstall** removes the
+  selected Homebrew formula after confirmation; its data and configuration may
+  remain on disk. A running process is not necessarily ready to accept
+  connections.
 - The catalog includes PostgreSQL, MySQL, MariaDB, Kafka, Redis and MinIO, and
   formula search can find other Homebrew packages. Not all packages provide a
   service. MySQL and MariaDB may conflict. Homebrew has deprecated its MinIO

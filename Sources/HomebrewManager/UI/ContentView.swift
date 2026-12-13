@@ -270,6 +270,14 @@ struct ContentView: View {
                 onStop: { confirmation = .stopCerbos }
             )
 
+            TemporalStatusPanel(
+                status: model.temporalStatus,
+                isBusy: model.isBusy,
+                onInstall: { model.installTemporal() },
+                onStart: { model.startTemporal() },
+                onStop: { model.stopTemporal() }
+            )
+
             if model.isBusy {
                 ProgressView("Working…")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -825,6 +833,82 @@ private struct CerbosStatusPanel: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         onStart(url.standardizedFileURL.path)
+    }
+}
+
+private struct TemporalStatusPanel: View {
+    let status: TemporalService.Status?
+    let isBusy: Bool
+    let onInstall: () -> Void
+    let onStart: () -> Void
+    let onStop: () -> Void
+
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Temporal", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    StatusBadge(
+                        title: status == nil ? "Status unknown" : status?.installed == true ? "Installed" : "Not installed",
+                        symbol: status == nil ? "questionmark.circle" : status?.installed == true ? "checkmark.circle.fill" : "minus.circle",
+                        tint: status?.installed == true ? .green : .gray
+                    )
+                    if let status {
+                        StatusBadge(
+                            title: status.running ? "Process detected" : "Stopped",
+                            symbol: status.running ? "waveform.path" : "stop.circle",
+                            tint: status.running ? .green : .gray
+                        )
+                    } else {
+                        StatusBadge(title: "Runtime unknown", symbol: "questionmark.circle", tint: .gray)
+                    }
+                }
+
+                Text("The Temporal dev server and Web UI bind only to this Mac (127.0.0.1). Server: port 7233. Web UI: port 8233. Running is not a readiness check.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("This is an app-session development server, not a production or login service. It stops when the app exits.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 8) {
+                    Button(action: onInstall) {
+                        Label("Install Temporal CLI", systemImage: "arrow.down.to.line")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isBusy || status?.installed == true)
+
+                    Button(action: onStart) {
+                        Label("Start Dev Server", systemImage: "play.fill")
+                    }
+                    .disabled(isBusy || status?.installed != true || status?.running == true)
+
+                    Button(role: .destructive, action: onStop) {
+                        Label("Stop", systemImage: "stop.fill")
+                    }
+                    .disabled(isBusy || status?.running != true)
+
+                    Button {
+                        if let url = URL(string: TemporalService.webUIAddress) {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label("Open Web UI", systemImage: "arrow.up.right.square")
+                    }
+                    .disabled(status?.running != true)
+                }
+
+                if status == nil {
+                    Text("Refresh to check Temporal CLI installation.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 

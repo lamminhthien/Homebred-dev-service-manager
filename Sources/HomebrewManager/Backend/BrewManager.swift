@@ -42,13 +42,22 @@ final class BrewManager: ObservableObject {
     @Published var catalog: [CatalogItem] = BrewBackend.catalog
     @Published var formulaSearchResults: [CatalogItem] = []
     @Published var cerbosStatus: CerbosService.Status?
+    @Published var temporalStatus: TemporalService.Status?
     @Published var isBusy = false
     @Published var output = ""
     @Published var detail: ServiceDetail?
     @Published var logs: ServiceLogs?
     @Published var errorMessage: String?
 
-    init() {}
+    private let temporal = TemporalService.Controller()
+    private var temporalPrefix: String?
+
+    init() {
+        temporal.onTermination = { [weak self] in
+            guard let self else { return }
+            self.temporalStatus = self.temporal.status(prefix: self.temporalPrefix)
+        }
+    }
 
     func refresh() {
         guard begin() else { return }
@@ -173,6 +182,58 @@ final class BrewManager: ObservableObject {
             }
             isBusy = false
         }
+    }
+
+    func installTemporal() {
+        guard let item = BrewBackend.catalog.first(where: { $0.id == "temporal" }) else {
+            errorMessage = "The Temporal catalog entry is unavailable."
+            return
+        }
+        install(item)
+    }
+
+    func startTemporal() {
+        guard !isBusy else { return }
+        guard let path = brewPath else {
+            errorMessage = "Homebrew was not found. Refresh and try again."
+            return
+        }
+        guard begin() else { return }
+        Task {
+            let prefix = await Task.detached {
+                let result = BrewBackend.run(path, ["--prefix"])
+                return result.succeeded ? BrewBackend.prefix(from: result.stdout) : nil
+            }.value
+            guard let prefix else {
+                errorMessage = "Could not determine the Homebrew prefix."
+                output = errorMessage ?? ""
+                isBusy = false
+                return
+            }
+            do {
+                try temporal.start(prefix: prefix)
+                temporalPrefix = prefix
+                temporalStatus = temporal.status(prefix: prefix)
+                output = "Temporal dev server started on 127.0.0.1:7233. Its Web UI is available at \(TemporalService.webUIAddress); readiness is not verified."
+            } catch {
+                errorMessage = error.localizedDescription
+                output = errorMessage ?? ""
+            }
+            isBusy = false
+        }
+    }
+
+    func stopTemporal() {
+        guard !isBusy else { return }
+        guard temporalStatus?.running == true else {
+            errorMessage = "The app-managed Temporal dev server is not running."
+            return
+        }
+        guard begin() else { return }
+        temporal.stop()
+        temporalStatus = temporal.status(prefix: temporalPrefix)
+        output = "Temporal dev server stopped."
+        isBusy = false
     }
 
     func installCerbos(confirmed: Bool) {
@@ -362,6 +423,8 @@ final class BrewManager: ObservableObject {
         brewPath = snapshot.path
         services = snapshot.services
         cerbosStatus = snapshot.cerbosStatus
+        temporalPrefix = snapshot.prefix
+        temporalStatus = temporal.status(prefix: snapshot.prefix)
         errorMessage = snapshot.error
     }
 }
@@ -374,6 +437,7 @@ enum BrewBackend {
         .init(id: "redis", name: "Redis", description: "In-memory data store", formula: "redis", note: "Default port 6379 can conflict with existing servers."),
         .init(id: "kafka", name: "Kafka", description: "Event streaming platform", formula: "kafka", note: "Configuration and initialization may be required; defaults can conflict with existing brokers."),
         .init(id: "minio", name: "MinIO", description: "Object storage server", formula: "minio", note: "Homebrew marks this formula deprecated, with a scheduled disable date of 2027-02-17. Availability may change."),
+        .init(id: "temporal", name: "Temporal", description: "Workflow development server and Web UI", formula: "temporal", note: "The app starts the dev server on loopback ports 7233 (server) and 8233 (Web UI). It stops when the app exits; this is for local development, not production."),
         .init(id: "cerbos", name: "Cerbos", description: "Authorization service", formula: "cerbos", note: "Requires trust confirmation to add the persistent cerbos/tap Homebrew tap and install its cask. The tap can execute installation scripts; see https://github.com/cerbos/homebrew-tap.")
     ]
 
@@ -400,6 +464,7 @@ enum BrewBackend {
 
     struct Snapshot {
         let path: String?
+        let prefix: String?
         let services: [ManagedService]
         let message: String
         let error: String?
@@ -497,15 +562,14 @@ enum BrewBackend {
 
     static func refresh() -> Snapshot {
         guard let path = locate() else {
-            return Snapshot(path: nil, services: [], message: "Homebrew was not found.", error: "Homebrew was not found. Open the official installation page to install it.", cerbosStatus: nil)
+            return Snapshot(path: nil, prefix: nil, services: [], message: "Homebrew was not found.", error: "Homebrew was not found. Open the official installation page to install it.", cerbosStatus: nil)
         }
         let prefixResult = run(path, ["--prefix"])
-        let cerbosStatus = prefixResult.succeeded
-            ? prefix(from: prefixResult.stdout).map { CerbosService.status(prefix: $0) }
-            : nil
+        let homebrewPrefix = prefixResult.succeeded ? prefix(from: prefixResult.stdout) : nil
+        let cerbosStatus = homebrewPrefix.map { CerbosService.status(prefix: $0) }
         let list = run(path, ["services", "list", "--json"])
         guard list.succeeded, let rows = jsonRows(list.stdout) else {
-            return Snapshot(path: path, services: [], message: "Could not load services.", error: list.succeeded ? "Homebrew returned an unrecognized services list." : list.failureMessage(action: "Could not load Homebrew services"), cerbosStatus: cerbosStatus)
+            return Snapshot(path: path, prefix: homebrewPrefix, services: [], message: "Could not load services.", error: list.succeeded ? "Homebrew returned an unrecognized services list." : list.failureMessage(action: "Could not load Homebrew services"), cerbosStatus: cerbosStatus)
         }
         let names = rows.compactMap { $0["name"] as? String }.filter(safeName)
         let info = names.isEmpty ? nil : run(path, ["services", "info", "--all", "--json"])
@@ -532,7 +596,7 @@ enum BrewBackend {
             return service(name: name, row: row, extra: details[name] ?? [:])
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let fallbackMessage = usedFallback ? " Bulk service details unavailable; using per-batch details or list data where available." : ""
-        return Snapshot(path: path, services: services, message: "Refreshed current-user Homebrew services. Root services and readiness are not checked." + fallbackMessage, error: nil, cerbosStatus: cerbosStatus)
+        return Snapshot(path: path, prefix: homebrewPrefix, services: services, message: "Refreshed current-user Homebrew services. Root services and readiness are not checked." + fallbackMessage, error: nil, cerbosStatus: cerbosStatus)
     }
 
     static func service(name: String, row: [String: Any], extra: [String: Any]) -> ManagedService? {

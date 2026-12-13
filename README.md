@@ -64,10 +64,14 @@ sh scripts/build-app.sh
 - **Logs** shows a refreshable snapshot of up to the last 128 KiB from each
   log file reported by Homebrew. Paths may be missing or outdated; services
   can also log elsewhere. Cerbos logs are not included. Logs may contain secrets.
-- The catalog includes PostgreSQL, MySQL, MariaDB, Kafka, Redis and MinIO, and
+- The catalog includes PostgreSQL, MySQL, MariaDB, Kafka, Redis, Temporal and MinIO, and
   formula search can find other Homebrew packages. Not all packages provide a
   service. MySQL and MariaDB may conflict. Homebrew has deprecated its MinIO
   formula and may disable it.
+- Temporal's Homebrew CLI can start its local development server and Web UI from
+  the Services view. The app binds them to `127.0.0.1` on ports 7233 and 8233
+  and stops the server when the app exits. This development server is not for
+  production use.
 - Cerbos is a third-party cask, not a Homebrew service. Installing it requires
   trusting its official tap. The app can create its own user LaunchAgent for
   Cerbos at login; it requires a policy directory and explicit confirmation.

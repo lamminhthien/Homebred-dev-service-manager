@@ -369,7 +369,7 @@ final class BrewManager: ObservableObject {
 enum BrewBackend {
     static let catalog: [CatalogItem] = [
         .init(id: "postgresql", name: "PostgreSQL 17", description: "Relational database", formula: "postgresql@17", note: "Versioned formula; other PostgreSQL versions can conflict on port 5432 and require separate data directories. On a default Homebrew install, your macOS username is commonly the database role and database name, usually with no password; the postgres database is also available."),
-        .init(id: "mysql", name: "MySQL", description: "Relational database", formula: "mysql", note: "May conflict with MariaDB on port 3306 and shared data directories."),
+        .init(id: "mysql", name: "MySQL", description: "Relational database", formula: "mysql", note: "May conflict with MariaDB on port 3306 and shared data directories. On a default Homebrew install, root is commonly available with no password; authentication can vary if the server was initialized differently."),
         .init(id: "mariadb", name: "MariaDB", description: "Relational database", formula: "mariadb", note: "May conflict with MySQL on port 3306 and shared data directories."),
         .init(id: "redis", name: "Redis", description: "In-memory data store", formula: "redis", note: "Default port 6379 can conflict with existing servers."),
         .init(id: "kafka", name: "Kafka", description: "Event streaming platform", formula: "kafka", note: "Configuration and initialization may be required; defaults can conflict with existing brokers."),

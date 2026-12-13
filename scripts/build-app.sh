@@ -3,9 +3,10 @@ set -eu
 
 usage() {
     cat <<'EOF'
-Usage: sh scripts/build-app.sh [--sign "Developer ID Application: Name (TEAMID)"] [--notarize-profile PROFILE]
+Usage: sh scripts/build-app.sh [--arch arm64|x86_64|universal] [--sign "Developer ID Application: Name (TEAMID)"] [--notarize-profile PROFILE]
 
 Build a universal macOS 13+ app and DMG in a new directory under dist/.
+--arch selects arm64, x86_64, or universal; the default is universal.
 Without --sign the app and DMG are not Developer ID signed or notarized.
 --sign uses the specified Developer ID Application identity and hardened runtime.
 --notarize-profile explicitly submits the signed DMG using an existing
@@ -17,9 +18,15 @@ EOF
 
 identity=
 profile=
+arch=universal
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --help|-h) usage; exit 0 ;;
+        --arch)
+            [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "${arch_seen:-}" ] || { usage >&2; exit 2; }
+            arch=$2
+            arch_seen=1
+            shift 2 ;;
         --sign)
             [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$identity" ] || { usage >&2; exit 2; }
             identity=$2
@@ -31,6 +38,10 @@ while [ "$#" -gt 0 ]; do
         *) usage >&2; exit 2 ;;
     esac
 done
+case "$arch" in
+    arm64|x86_64|universal) ;;
+    *) usage >&2; exit 2 ;;
+esac
 case "$identity" in
     ""|"Developer ID Application: "*) ;;
     *) echo "Error: --sign requires a Developer ID Application identity." >&2; exit 2 ;;
@@ -76,26 +87,39 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 echo "Packaging directory: $run"
 echo "Using SDK: $sdk"
 
-for arch in arm64 x86_64; do
-    triple="$arch-apple-macosx13.0"
-    scratch="$run/build-$arch"
+case "$arch" in
+    universal) build_arches="arm64 x86_64" ;;
+    *) build_arches="$arch" ;;
+esac
+
+for build_arch in $build_arches; do
+    triple="$build_arch-apple-macosx13.0"
+    scratch="$run/build-$build_arch"
     "$swift" build -c release --product HomebrewServiceManager \
         --triple "$triple" --sdk "$sdk" --scratch-path "$scratch" \
         --cache-path "$run/cache" --config-path "$run/config" --security-path "$run/security"
     bin_dir=$("$swift" build -c release --show-bin-path \
         --triple "$triple" --sdk "$sdk" --scratch-path "$scratch" \
         --cache-path "$run/cache" --config-path "$run/config" --security-path "$run/security")
-    [ -x "$bin_dir/HomebrewServiceManager" ] || { echo "Error: missing $arch executable." >&2; exit 1; }
-    if [ "$arch" = arm64 ]; then arm_bin="$bin_dir/HomebrewServiceManager"; else intel_bin="$bin_dir/HomebrewServiceManager"; fi
+    [ -x "$bin_dir/HomebrewServiceManager" ] || { echo "Error: missing $build_arch executable." >&2; exit 1; }
+    if [ "$build_arch" = arm64 ]; then arm_bin="$bin_dir/HomebrewServiceManager"; else intel_bin="$bin_dir/HomebrewServiceManager"; fi
 done
 
 app="$run/Homebrew Dev Service Manager.app"
 executable="$app/Contents/MacOS/HomebrewServiceManager"
 mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-"$lipo" -create "$arm_bin" "$intel_bin" -output "$executable"
-"$lipo" "$executable" -verify_arch arm64
-"$lipo" "$executable" -verify_arch x86_64
+if [ "$arch" = universal ]; then
+    "$lipo" -create "$arm_bin" "$intel_bin" -output "$executable"
+    "$lipo" "$executable" -verify_arch arm64
+    "$lipo" "$executable" -verify_arch x86_64
+elif [ "$arch" = arm64 ]; then
+    cp "$arm_bin" "$executable"
+    "$lipo" "$executable" -verify_arch arm64
+else
+    cp "$intel_bin" "$executable"
+    "$lipo" "$executable" -verify_arch x86_64
+fi
 "$lipo" -info "$executable"
 
 if [ -n "$identity" ]; then
@@ -108,7 +132,9 @@ codesign --verify --strict --verbose=2 "$app"
 
 ditto "$app" "$run/staging/Homebrew Dev Service Manager.app"
 ln -s /Applications "$run/staging/Applications"
-dmg="$run/Homebrew Dev Service Manager.dmg"
+suffix=
+[ "$arch" = universal ] || suffix="-$arch"
+dmg="$run/Homebrew Dev Service Manager$suffix.dmg"
 hdiutil create -volname "Homebrew Dev Service Manager" -srcfolder "$run/staging" -format UDZO "$dmg"
 if [ -n "$identity" ]; then
     codesign --sign "$identity" --timestamp "$dmg"

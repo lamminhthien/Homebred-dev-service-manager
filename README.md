@@ -18,6 +18,13 @@ To build a universal app and DMG for Apple Silicon and Intel Macs:
 sh scripts/build-app.sh
 ```
 
+To build an architecture-specific DMG:
+
+```sh
+sh scripts/build-app.sh --arch arm64
+sh scripts/build-app.sh --arch x86_64
+```
+
 The script prints the paths to the app and DMG in a new directory under
 `dist/`. Open the DMG and drag the app to Applications. The build requires
 macOS 13 or later. Compatibility on every Mac cannot be guaranteed.

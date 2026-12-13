@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var selection: ManagerSection = .services
     @State private var catalogSearch = ""
     @State private var showingServiceDetail = false
+    @State private var logService: ManagedService?
     @State private var confirmation: Confirmation?
     @State private var searchedFormulaQuery: String?
 
@@ -100,6 +101,12 @@ struct ContentView: View {
             switch confirmation {
             case let .service(service, .uninstall):
                 Text("Uninstall the Homebrew formula \(service.name)? This removes the installed formula. Its data and configuration may remain on disk.")
+            case let .service(service, .enableAtLogin):
+                Text("Restart \(service.name) and register it with Homebrew to start at your user login? Review its configuration and network exposure before continuing.")
+            case let .service(service, .disableAtLogin):
+                Text(service.running == true
+                    ? "Stop and rerun \(service.name) without login registration? If rerunning fails, it may remain stopped."
+                    : "Unregister \(service.name) from login startup? It will remain stopped.")
             case .service:
                 Text("Some services listen on all network interfaces. Cerbos defaults to HTTP :3592 and gRPC :3593 bound to all interfaces. Verify the service’s configuration and network exposure before continuing.")
             case .installCerbos:
@@ -114,6 +121,11 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingServiceDetail) {
             ServiceDetailSheet(detail: model.detail)
+        }
+        .sheet(item: $logService) { service in
+            ServiceLogsSheet(logs: model.logs, isBusy: model.isBusy) {
+                model.loadLogs(service)
+            }
         }
     }
 
@@ -244,7 +256,7 @@ struct ContentView: View {
                     Text("This view reflects services in the current user’s Homebrew context; it is not a system-wide service dashboard.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("Restarting a service may register it to start automatically at login. Check the service’s registration status after an action.")
+                    Text("Use the login-start control on each service to choose whether Homebrew starts it at your next login.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -289,6 +301,11 @@ struct ContentView: View {
                                 model.detail = nil
                                 model.inspect(service)
                                 showingServiceDetail = true
+                            },
+                            onLogs: {
+                                model.logs = nil
+                                model.loadLogs(service)
+                                logService = service
                             }
                         )
                     }
@@ -539,6 +556,7 @@ private struct ServiceCard: View {
     let isBusy: Bool
     let onAction: (ServiceAction) -> Void
     let onInspect: () -> Void
+    let onLogs: () -> Void
 
     var body: some View {
         Panel {
@@ -552,6 +570,11 @@ private struct ServiceCard: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
+                    Button(action: onLogs) {
+                        Label("Logs", systemImage: "doc.text")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(isBusy)
                     Button(action: onInspect) {
                         Label("Details", systemImage: "list.bullet.rectangle")
                     }
@@ -561,14 +584,14 @@ private struct ServiceCard: View {
 
                 HStack(spacing: 8) {
                     StatusBadge(
-                        title: service.runtimeUnknown ? "Runtime unknown" : service.running ? "Process detected" : "Stopped",
-                        symbol: service.runtimeUnknown ? "questionmark.circle" : service.running ? "waveform.path" : "stop.circle",
-                        tint: service.runtimeUnknown ? .gray : service.running ? .green : .gray
+                        title: service.runtimeUnknown ? "Runtime unknown" : service.running == true ? "Process detected" : "Stopped",
+                        symbol: service.runtimeUnknown ? "questionmark.circle" : service.running == true ? "waveform.path" : "stop.circle",
+                        tint: service.runtimeUnknown ? .gray : service.running == true ? .green : .gray
                     )
                     StatusBadge(
-                        title: service.registrationUnknown ? "Registration unknown" : service.registered ? "Registered" : "Not registered",
-                        symbol: service.registrationUnknown ? "questionmark.circle" : service.registered ? "checkmark.circle.fill" : "minus.circle",
-                        tint: service.registrationUnknown ? .gray : service.registered ? .blue : .gray
+                        title: service.registrationUnknown ? "Registration unknown" : service.registered == true ? "Registered" : "Not registered",
+                        symbol: service.registrationUnknown ? "questionmark.circle" : service.registered == true ? "checkmark.circle.fill" : "minus.circle",
+                        tint: service.registrationUnknown ? .gray : service.registered == true ? .blue : .gray
                     )
                     if let pid = service.pid {
                         Text("PID \(pid)")
@@ -584,7 +607,7 @@ private struct ServiceCard: View {
                 }
 
                 HStack(spacing: 8) {
-                    ForEach(ServiceAction.allCases, id: \.self) { action in
+                    ForEach([ServiceAction.run, .start, .stop, .restart, .uninstall], id: \.self) { action in
                         Button {
                             onAction(action)
                         } label: {
@@ -594,6 +617,35 @@ private struct ServiceCard: View {
                         .disabled(isBusy || service.isCerbos)
                     }
                     Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 10) {
+                    Label(
+                        service.registered == true ? "Starts automatically at login" :
+                            service.registered == false ? "Does not start automatically at login" :
+                            "Login-start status unknown",
+                        systemImage: service.registered == true ? "arrow.clockwise.circle.fill" :
+                            service.registered == false ? "arrow.clockwise.circle" : "questionmark.circle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(service.registered == nil ? Color.orange : Color.secondary)
+                    Spacer(minLength: 0)
+                    Button {
+                        guard let registered = service.registered else { return }
+                        onAction(registered ? .disableAtLogin : .enableAtLogin)
+                    } label: {
+                        Label(
+                            service.registered == true ? "Disable Login Start" : "Enable Login Start",
+                            systemImage: service.registered == true ? "arrow.clockwise.circle" : "arrow.clockwise.circle.fill"
+                        )
+                    }
+                    .help(service.registered == true && service.running == nil
+                        ? "Running state is unknown; refresh before disabling login start."
+                        : "Choose whether Homebrew starts this service at user login.")
+                    .disabled(
+                        isBusy || service.isCerbos || service.registered == nil ||
+                            (service.registered == true && service.running == nil)
+                    )
                 }
 
                 if service.isCerbos {
@@ -615,7 +667,7 @@ private struct ServiceCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if service.running {
+                if service.running == true {
                     Text("A detected process does not confirm the service is ready to accept requests.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -631,11 +683,11 @@ private extension ManagedService {
     }
 
     var runtimeUnknown: Bool {
-        status.localizedCaseInsensitiveContains("running unknown")
+        running == nil
     }
 
     var registrationUnknown: Bool {
-        status.localizedCaseInsensitiveContains("registration unknown")
+        registered == nil
     }
 }
 
@@ -783,6 +835,8 @@ private extension ServiceAction {
         case .start: "Start"
         case .stop: "Stop"
         case .restart: "Restart"
+        case .enableAtLogin: "Enable Login Start"
+        case .disableAtLogin: "Disable Login Start"
         case .uninstall: "Uninstall"
         }
     }
@@ -793,6 +847,8 @@ private extension ServiceAction {
         case .start: "bolt.fill"
         case .stop: "stop.fill"
         case .restart: "arrow.clockwise"
+        case .enableAtLogin: "arrow.clockwise.circle.fill"
+        case .disableAtLogin: "arrow.clockwise.circle"
         case .uninstall: "trash"
         }
     }
@@ -803,6 +859,8 @@ private extension ServiceAction {
         case .start: "Start this service"
         case .stop: "Stop this service"
         case .restart: "Restart this service; this may enable automatic startup"
+        case .enableAtLogin: "Restart this service and enable automatic startup at user login"
+        case .disableAtLogin: "Disable login startup; a running service will be restarted without registration"
         case .uninstall: "Uninstall this Homebrew formula"
         }
     }

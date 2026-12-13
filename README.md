@@ -57,6 +57,13 @@ sh scripts/build-app.sh
   selected Homebrew formula after confirmation; its data and configuration may
   remain on disk. A running process is not necessarily ready to accept
   connections.
+- **Enable Login Start** restarts and registers a service. **Disable Login
+  Start** unregisters it; if it was running, Homebrew stops and reruns it
+  without login registration. A failed rerun can leave the service stopped.
+  Controls are unavailable when the required status is unknown.
+- **Logs** shows a refreshable snapshot of up to the last 128 KiB from each
+  log file reported by Homebrew. Paths may be missing or outdated; services
+  can also log elsewhere. Cerbos logs are not included. Logs may contain secrets.
 - The catalog includes PostgreSQL, MySQL, MariaDB, Kafka, Redis and MinIO, and
   formula search can find other Homebrew packages. Not all packages provide a
   service. MySQL and MariaDB may conflict. Homebrew has deprecated its MinIO
@@ -68,7 +75,32 @@ sh scripts/build-app.sh
   managed.
 - Configuration paths and default ports are hints, not proof of active
   configuration. Observed listening ports are best effort. Credentials are not
-  discovered or displayed.
+  discovered or displayed. Service **Details** includes credential guidance.
+
+## Database usernames and passwords
+
+There is no universal username or password for an existing installation:
+authentication depends on how the service was initialized and configured. The
+app does not read or reveal secrets. Check your password manager, deployment
+configuration, or the active service configuration; the paths in **Details**
+are candidates and may not be the files actually in use.
+
+- PostgreSQL: `psql -d postgres -c '\du'` lists roles if the local connection
+  succeeds. The local macOS username is commonly used, but authentication and
+  roles vary. Check the active `pg_hba.conf` for authentication rules.
+- MySQL/MariaDB: `mysql -u root -p -e 'SELECT User, Host FROM mysql.user;'`
+  prompts for a password and lists accounts if that administrator can connect
+  and has sufficient privileges. `root` is not guaranteed to be available or
+  configured with a password.
+- Redis: `redis-cli ACL USERS` lists usernames if the server permits the
+  command. Authentication may be disabled, or passwords and ACLs may be
+  configured. If authentication is required, use `redis-cli --user USER
+  --askpass ACL USERS` to prompt without putting a password in shell history.
+
+PostgreSQL and MySQL/MariaDB generally store password hashes rather than
+recoverable passwords. If a password is lost, use the database's documented
+account recovery or reset procedure. Avoid sharing configuration files or logs:
+they can contain secrets.
 
 Run the tests with `swift test`. They use temporary files and mocked launchd
 operations; they do not install packages or change real services.

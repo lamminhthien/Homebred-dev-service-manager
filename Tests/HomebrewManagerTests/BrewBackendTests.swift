@@ -11,8 +11,8 @@ final class BrewBackendTests: XCTestCase {
         """)?.first)
 
         let service = try XCTUnwrap(BrewBackend.service(name: "redis", row: list, extra: info))
-        XCTAssertTrue(service.running)
-        XCTAssertFalse(service.registered)
+        XCTAssertEqual(service.running, true)
+        XCTAssertEqual(service.registered, false)
         XCTAssertEqual(service.pid, 123)
         XCTAssertEqual(service.user, "alice")
         XCTAssertTrue(service.status.contains("readiness not checked"))
@@ -26,6 +26,8 @@ final class BrewBackendTests: XCTestCase {
 
         XCTAssertTrue(service.status.contains("running unknown"))
         XCTAssertTrue(service.status.contains("registration unknown"))
+        XCTAssertNil(service.running)
+        XCTAssertNil(service.registered)
         XCTAssertNil(service.pid)
         XCTAssertNil(service.user)
     }
@@ -37,8 +39,8 @@ final class BrewBackendTests: XCTestCase {
         let service = try XCTUnwrap(BrewBackend.service(name: "redis", row: [:], extra: info))
 
         XCTAssertEqual(service.status, "error 256")
-        XCTAssertFalse(service.running)
-        XCTAssertTrue(service.registered)
+        XCTAssertEqual(service.running, false)
+        XCTAssertEqual(service.registered, true)
         XCTAssertNil(service.pid)
     }
 
@@ -76,5 +78,21 @@ final class BrewBackendTests: XCTestCase {
             BrewBackend.arguments(for: .uninstall, serviceName: "homebrew/core/postgresql@17"),
             ["uninstall", "--formula", "homebrew/core/postgresql@17"]
         )
+    }
+
+    func testLoginStartCommandsUseHomebrewServicesSemantics() {
+        XCTAssertEqual(
+            BrewBackend.loginArguments(enabled: true, running: false, serviceName: "redis"),
+            [["services", "restart", "redis"]]
+        )
+        XCTAssertEqual(
+            BrewBackend.loginArguments(enabled: false, running: true, serviceName: "redis"),
+            [["services", "stop", "redis"], ["services", "run", "redis"]]
+        )
+        XCTAssertEqual(
+            BrewBackend.loginArguments(enabled: false, running: false, serviceName: "redis"),
+            [["services", "stop", "redis"]]
+        )
+        XCTAssertNil(BrewBackend.loginArguments(enabled: false, running: nil, serviceName: "redis"))
     }
 }

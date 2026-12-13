@@ -27,6 +27,7 @@ enum ServiceInspector {
             }
             details = [
                 "Common default port: 5432 (not verified; the running port is unknown).",
+                "Credentials: PostgreSQL roles and authentication are installation-specific. Try `psql -d postgres -c '\\du'` to list roles if you can connect; passwords cannot be recovered from password hashes.",
                 "Documentation: https://www.postgresql.org/docs/current/runtime-config-connection.html"
             ]
         case "mysql", "mariadb":
@@ -34,6 +35,7 @@ enum ServiceInspector {
             details = [
                 "Common default port: 3306 (not verified; the running port is unknown).",
                 "MySQL and MariaDB can conflict if they use the same port or socket.",
+                "Credentials: accounts and authentication are installation-specific. An authorized administrator can list accounts with `mysql -u root -p -e 'SELECT User, Host FROM mysql.user;'`; stored password hashes cannot be recovered as passwords.",
                 base == "mysql"
                     ? "Documentation: https://dev.mysql.com/doc/refman/en/option-files.html"
                     : "Documentation: https://mariadb.com/kb/en/configuring-mariadb-with-option-files/"
@@ -42,6 +44,7 @@ enum ServiceInspector {
             configurationPaths = ["etc/redis.conf"]
             details = [
                 "Common default port: 6379 (not verified; the running port is unknown).",
+                "Credentials: Redis authentication may be disabled or configured with a password or ACLs. If authorized, `redis-cli ACL USERS` lists ACL usernames; check the active configuration or secret manager for credentials.",
                 "Documentation: https://redis.io/docs/latest/operate/oss_and_stack/management/config/"
             ]
         case "kafka":

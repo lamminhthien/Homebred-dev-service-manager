@@ -5,10 +5,12 @@ struct ManagedService: Identifiable, Hashable {
     let id: String
     let name: String
     let status: String
-    let running: Bool
-    let registered: Bool
+    let running: Bool?
+    let registered: Bool?
     let pid: Int?
     let user: String?
+    var logPath: String? = nil
+    var errorLogPath: String? = nil
 }
 
 struct CatalogItem: Identifiable, Hashable {
@@ -24,8 +26,13 @@ struct ServiceDetail {
     let lines: [String]
 }
 
+struct ServiceLogs {
+    let title: String
+    let entries: [ServiceLogReader.Entry]
+}
+
 enum ServiceAction: String, CaseIterable {
-    case run, start, stop, restart, uninstall
+    case run, start, stop, restart, enableAtLogin, disableAtLogin, uninstall
 }
 
 @MainActor
@@ -38,6 +45,7 @@ final class BrewManager: ObservableObject {
     @Published var isBusy = false
     @Published var output = ""
     @Published var detail: ServiceDetail?
+    @Published var logs: ServiceLogs?
     @Published var errorMessage: String?
 
     init() {}
@@ -81,17 +89,54 @@ final class BrewManager: ObservableObject {
             errorMessage = "Homebrew was not found. Refresh and try again."
             return
         }
+        let commands: [[String]]
+        if action == .enableAtLogin || action == .disableAtLogin {
+            let enabling = action == .enableAtLogin
+            guard let registered = service.registered else {
+                errorMessage = "Login registration is unknown. Refresh before changing it."
+                return
+            }
+            guard registered != enabling else {
+                errorMessage = "Login registration has changed. Refresh before trying again."
+                return
+            }
+            guard let planned = BrewBackend.loginArguments(
+                enabled: enabling,
+                running: service.running,
+                serviceName: service.name
+            ) else {
+                errorMessage = "The running state is unknown. Refresh before disabling login start."
+                return
+            }
+            commands = planned
+        } else {
+            commands = [BrewBackend.arguments(for: action, serviceName: service.name)]
+        }
         guard begin() else { return }
         Task {
-            let result = await Task.detached {
-                BrewBackend.run(path, BrewBackend.arguments(for: action, serviceName: service.name))
+            let execution = await Task.detached {
+                var result = BrewBackend.Result(stdout: "", stderr: "", exitCode: nil, launchError: true)
+                var completedCommands = 0
+                for arguments in commands {
+                    result = BrewBackend.run(path, arguments)
+                    guard result.succeeded else { break }
+                    completedCommands += 1
+                }
+                return (result, completedCommands)
             }.value
             let snapshot = await Task.detached { BrewBackend.refresh() }.value
             apply(snapshot)
-            if result.succeeded {
-                output = "Homebrew completed \(action.rawValue.capitalized) for \(service.name). " + snapshot.message
+            if execution.0.succeeded {
+                let description = action == .enableAtLogin ? "enabled login start for" :
+                    action == .disableAtLogin ? "disabled login start for" : "\(action.rawValue) for"
+                output = "Homebrew \(description) \(service.name). " + snapshot.message
             } else {
-                errorMessage = result.failureMessage(action: "Homebrew could not \(action.rawValue) \(service.name)")
+                let description = action == .enableAtLogin ? "enable login start for" :
+                    action == .disableAtLogin ? "disable login start for" : action.rawValue
+                let partialFailure = action == .disableAtLogin && execution.1 > 0
+                    ? " The service was unregistered but could not be started without login registration."
+                    : ""
+                errorMessage = execution.0.failureMessage(action: "Homebrew could not \(description) \(service.name)") + partialFailure
                 output = errorMessage ?? ""
             }
             isBusy = false
@@ -290,6 +335,22 @@ final class BrewManager: ObservableObject {
         }
     }
 
+    func loadLogs(_ service: ManagedService) {
+        guard !isBusy else { return }
+        guard services.contains(service) else {
+            errorMessage = "Service is no longer in the current list. Refresh and try again."
+            return
+        }
+        guard begin() else { return }
+        Task {
+            let entries = await Task.detached {
+                ServiceLogReader.read(logPath: service.logPath, errorLogPath: service.errorLogPath)
+            }.value
+            logs = ServiceLogs(title: service.name, entries: entries)
+            isBusy = false
+        }
+    }
+
     private func begin() -> Bool {
         guard !isBusy else { return false }
         isBusy = true
@@ -363,7 +424,25 @@ enum BrewBackend {
             ["uninstall", "--formula", serviceName]
         case .run, .start, .stop, .restart:
             ["services", action.rawValue, serviceName]
+        case .enableAtLogin:
+            ["services", "restart", serviceName]
+        case .disableAtLogin:
+            ["services", "stop", serviceName]
         }
+    }
+
+    static func loginArguments(enabled: Bool, running: Bool?, serviceName: String) -> [[String]]? {
+        if enabled {
+            return [["services", "restart", serviceName]]
+        }
+        guard let running else { return nil }
+        if running {
+            return [
+                ["services", "stop", serviceName],
+                ["services", "run", serviceName]
+            ]
+        }
+        return [["services", "stop", serviceName]]
     }
 
     static func safeQuery(_ query: String) -> Bool {
@@ -469,7 +548,9 @@ enum BrewBackend {
         if registered == nil { notes.append("registration unknown") }
         if running == true { notes.append("readiness not checked") }
         let status = notes.isEmpty ? rawStatus : "\(rawStatus) (\(notes.joined(separator: "; ")))"
-        return ManagedService(id: name, name: name, status: status, running: running ?? false, registered: registered ?? false, pid: pid, user: user)
+        return ManagedService(id: name, name: name, status: status, running: running, registered: registered, pid: pid, user: user,
+                              logPath: (extra["log_path"] as? String) ?? (row["log_path"] as? String),
+                              errorLogPath: (extra["error_log_path"] as? String) ?? (row["error_log_path"] as? String))
     }
 
     static func jsonRows(_ text: String) -> [[String: Any]]? {
